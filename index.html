@@ -76,7 +76,7 @@ input{flex:1;background:#00000040;color:var(--ink);border:1px solid #ffffff30;pa
       <label class="lb">What he calls you<input id="addr" maxlength="24" value="sir"></label>
       <label class="lb">Voice<select id="vc"></select></label>
       <label class="lb">Speed<select id="rt"><option value="0.9">Slow</option><option value="1" selected>Normal</option><option value="1.1">Fast</option></select></label>
-      <div class="row"><button class="s" type="button" id="pv">Hear this voice</button><button class="s">Save</button></div>
+      <div class="row"><button class="s" type="button" id="pv">Hear this voice</button><button class="s" type="button" id="ck">Change key</button><button class="s">Save</button></div>
     </form>
   </section>
   <p class="st" id="upd" style="text-align:center;margin-top:16px"></p>
@@ -139,13 +139,13 @@ async function load() {
   if (!key || busy) return; busy = true;
   try {
     const r = await fetch(`https://api.github.com/repos/${REPO}/contents/voice.json?ts=${Date.now()}`, { headers: { Authorization: 'Bearer ' + key, Accept: 'application/vnd.github.raw+json' }, cache: 'no-store' });
-    if (r.status === 401 || r.status === 403) { status('Key not accepted'); $('setup').style.display = 'block'; return; }
+    if (r.status === 401 || (r.status === 403 && r.headers.get('x-ratelimit-remaining') !== '0')) { status('Key not accepted'); $('setup').style.display = 'block'; return; }
     if (r.status === 404) { data = { alerts: [], trades: {} }; render(); status(started ? 'Listening · waiting for first bot run' : 'Off'); return; }
     data = await r.json(); render();
     const fresh = (data.alerts || []).filter(a => a.t > seen);
     if (!seen) { seen = Math.max(0, ...(data.alerts || []).map(a => a.t)); store.set('seen', seen); }
     else if (started && fresh.length) { for (const a of fresh) say((cfg.addr ? cfg.addr[0].toUpperCase() + cfg.addr.slice(1) + ', ' : '') + a.text); seen = fresh[fresh.length - 1].t; store.set('seen', seen); }
-    if (started) status('Listening for alerts');
+    status(started ? 'Listening for alerts' : 'Connected · tap to start');
   } catch (e) { status('No connection, retrying'); } finally { busy = false; }
 }
 function status(s) { $('stt').textContent = s; $('st').classList.toggle('on', started && /Listening/.test(s)); }
@@ -196,6 +196,7 @@ $('kf').addEventListener('submit', e => { e.preventDefault(); const v = $('key')
 $('ask').addEventListener('submit', e => { e.preventDefault(); const v = $('q').value.trim(); if (v) answer(v); });
 $('pv').addEventListener('click', () => { const v = speechSynthesis.getVoices().find(x => x.voiceURI === $('vc').value); if (v) voice = v; cfg.rate = $('rt').value; say(`Hello${$('addr').value ? ', ' + $('addr').value : ''}. I'm ${$('nm').value || 'your assistant'}. CADJPY is up 0.9 R.`); });
 $('sf').addEventListener('submit', e => { e.preventDefault(); cfg.name = $('nm').value.trim() || 'Max'; cfg.addr = $('addr').value.trim(); cfg.voice = $('vc').value; cfg.rate = $('rt').value; store.set('cfg', JSON.stringify(cfg)); pickVoice(); document.querySelector('h1').textContent = cfg.name; say(`Saved${A_()}.`); });
+$('ck').addEventListener('click', () => { $('setup').style.display = 'block'; $('key').value = ''; $('key').focus(); window.scrollTo(0, 0); });
 $('test').addEventListener('click', () => say('📈 CADJPYm move SL → 113.000'));
 $('last').addEventListener('click', () => answer('last'));
 $('stop').addEventListener('click', () => speechSynthesis.cancel());
